@@ -73,6 +73,7 @@ const PAGES = Object.create(null);
 <script src="/pages/about.js"></script>
 <script src="/pages/updates.js"></script>
 <script src="/pages/gallery.js"></script>
+<script src="/pages/logbook.js"></script>
 <script src="/pages/social.js"></script>
 <script>
 "use strict";
@@ -348,7 +349,7 @@ const tileImages = {};
 function preloadTiles(){
   const need = new Set();
   for (const id in PAGES) for (const row of cellsFor(id)) for (const ch of row) need.add(ch);
-  "0123456789".split('').forEach(d => need.add(d));
+  "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ.".split('').forEach(d => need.add(d));
   let pending = 0;
   return new Promise(resolve => {
     if (need.size === 0){ resolve(); return; }
@@ -398,13 +399,27 @@ const gridCtx = gridCanvas.getContext('2d');
 
 const linksEl = document.getElementById('links');
 let linkNodes = [];
+const LINK_YELLOW = PAGES.about.rowColor[24];
+let hoveredLink = null;
 
 function rebuildLinks(){
+  hoveredLink = null;
   linksEl.innerHTML = '';
   if (currentPage === null) { linkNodes = []; return; }
   linkNodes = PAGES[currentPage].links.map(link => {
     const a = document.createElement('a');
-    if (link.to){
+    if (link.action){
+      a.setAttribute('role','button');
+      a.tabIndex = 0;
+      a.style.touchAction = 'manipulation';
+      a.onclick = link.action;
+      a.onkeydown = e => {
+        if (e.key === 'Enter'){
+          e.preventDefault();
+          if (!e.repeat) link.action();
+        }
+      };
+    } else if (link.to){
       a.href = pathFor(link.to);
       a.addEventListener('click', e => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
@@ -419,6 +434,16 @@ function rebuildLinks(){
     }
     if (link.label) { a.title = link.label; a.setAttribute('aria-label', link.label); }
     if (SHOW_LINK_DEBUG) a.classList.add('debug');
+    a.addEventListener('pointerenter', e => {
+      if (e.pointerType !== 'mouse') return;
+      hoveredLink = link;
+      renderGrid();
+    });
+    a.addEventListener('pointerleave', () => {
+      if (hoveredLink !== link) return;
+      hoveredLink = null;
+      renderGrid();
+    });
     linksEl.appendChild(a);
     return a;
   });
@@ -432,9 +457,9 @@ function positionLinks(){
   PAGES[currentPage].links.forEach((link, i) => {
     const a = linkNodes[i];
     a.style.left   = (link.startCol * cellW) + 'px';
-    a.style.top    = (link.row * cellH) + 'px';
+    a.style.top    = ((link.row - (link.padTop || 0)) * cellH) + 'px';
     a.style.width  = ((link.endCol - link.startCol + 1) * cellW) + 'px';
-    a.style.height = cellH + 'px';
+    a.style.height = (1 + (link.padTop || 0) + (link.padBottom || 0)) * cellH + 'px';
   });
 }
 
@@ -455,6 +480,7 @@ function applyPage(){
   stageEl.style.display = '';
   notfoundEl.style.display = 'none';
   GRID_CELLS = cellsFor(currentPage);
+  book.visit();
   rebuildLinks();
   renderGrid();
 }
@@ -491,10 +517,13 @@ function renderGrid(){
       const ch = cells[c];
       if (ch === ' ') continue;
       if (r === 0 && ch === '!' && !blinkOn) continue;
-      const t = getTile(ch, color);
+      const highlighted = color === '#75fbfd' && hoveredLink?.row === r &&
+        c >= hoveredLink.startCol && c <= hoveredLink.endCol;
+      const t = getTile(ch, highlighted ? LINK_YELLOW : color);
       if (t) gridCtx.drawImage(t, c * 8, r * 8);
     }
   }
+  book.paint();
   positionLinks();
 }
 
@@ -516,6 +545,8 @@ async function fetchVisitorCount(){
 }
 
 function setVisitorCount(n){
+  if (!Number.isSafeInteger(n) || n < 0) return;
+  book.setVisitor(n);
   const cells = parseRow(PAGES.index.grid[VISITOR_ROW]);
   const start = cells.indexOf('#');
   if (start === -1) return;
