@@ -7,3 +7,10 @@ CREATE TABLE IF NOT EXISTS visits(
 );
 CREATE INDEX IF NOT EXISTS visit_age ON visits(created);
 CREATE UNIQUE INDEX IF NOT EXISTS entry_visitor ON entries(visitor);
+-- Keep the number for one hour even after its signing ticket is consumed.
+CREATE TABLE IF NOT EXISTS hourly_visits(
+  identity TEXT PRIMARY KEY,
+  visitor INTEGER NOT NULL,
+  expires INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS hourly_expiry ON hourly_visits(expires);

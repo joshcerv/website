@@ -13,16 +13,25 @@ export default {
     if(!['POST','GET'].includes(req.method))return reply([],405);
     const write=req.method==='POST';
     const sql=q=>DB.prepare(q);
+    const addr=req.headers.get('CF-Connecting-IP')||'unknown';
+    const bytes=new TextEncoder().encode(addr);
+    const key=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).join('.');
+    const id=req.headers.get('X-Logbook-ID');
+    const browser=id && /^[a-f0-9-]{36}$/.test(id) ? 'browser:'+id : key;
     if(path==='/visit'){
       if(!write || req.headers.get('Origin')!==origin)return reply([],403);
       const ticket=crypto.randomUUID();
+      // One transaction prevents concurrent reloads from advancing the sequence twice.
       const result=await DB.batch([
+        sql('DELETE FROM hourly_visits WHERE expires<=unixepoch()'),
         sql('DELETE FROM visits WHERE created<=unixepoch()-86400'),
-        sql('INSERT INTO visits(ticket) VALUES(?) RETURNING id').bind(ticket)
+        sql('INSERT INTO visits(ticket) SELECT ? WHERE NOT EXISTS (SELECT 1 FROM hourly_visits WHERE identity=?)').bind(ticket,browser),
+        sql('INSERT INTO hourly_visits(identity,visitor,expires) SELECT ?,id,created+3600 FROM visits WHERE ticket=?').bind(browser,ticket),
+        sql('SELECT h.visitor AS value,v.ticket,h.expires-unixepoch() AS seconds FROM hourly_visits h LEFT JOIN visits v ON v.id=h.visitor WHERE h.identity=?').bind(browser)
       ]);
-      return reply({value:result[1].results[0].id,ticket});
+      return reply(result.at(-1).results[0]);
     }
-    let name,key,ticket;
+    let name,ticket;
     if(write){
       if(req.headers.get('Origin')!==origin)return reply([],403);
       if(Number(req.headers.get('Content-Length'))>40)return reply([],400);
@@ -31,11 +40,6 @@ export default {
       name=match[1];
       ticket=match[2];
     }
-    const addr=req.headers.get('CF-Connecting-IP')||'unknown';
-    const bytes=new TextEncoder().encode(addr);
-    key=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).join('.');
-    const id=req.headers.get('X-Logbook-ID');
-    const browser=id && /^[a-f0-9-]{36}$/.test(id) ? 'browser:'+id : key;
     const batch=[
       sql('CREATE TABLE IF NOT EXISTS entries(id INTEGER PRIMARY KEY, name TEXT NOT NULL, visitor INTEGER)'),
       sql('CREATE TABLE IF NOT EXISTS cooldown(k TEXT PRIMARY KEY, expires INTEGER NOT NULL)')

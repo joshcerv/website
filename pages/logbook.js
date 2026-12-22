@@ -54,6 +54,7 @@ const book = (() => {
   },{passive:false});
   let visitor = null;
   let ticket = null;
+  let visitExpires = 0;
   const grid = Array.from({length:36}, () => Array(28).fill(' '));
   function put(row, text, column = Math.floor((28-text.length)/2)){
     grid[row].splice(column, text.length, ...text);
@@ -114,6 +115,9 @@ const book = (() => {
     browserId=localStorage.getItem('joshcerv.logbook.id') || crypto.randomUUID();
     localStorage.setItem('joshcerv.logbook.id',browserId);
   } catch {}
+  function visitHeaders(){
+    return browserId?{'X-Logbook-ID':browserId}:{};
+  }
   function restoreTimer(){
     try { deadline=Math.max(deadline,Number(localStorage.getItem(cooldownKey)) || 0); } catch {}
     syncTimer();
@@ -136,7 +140,7 @@ const book = (() => {
   async function request(initials){
     const started=Date.now();
     const response=await fetch(api,{method:initials?'POST':'GET',body:initials ? initials+':'+ticket : undefined,
-      headers:browserId?{'X-Logbook-ID':browserId}:{},
+      headers:visitHeaders(),
       cache:'no-store',signal:AbortSignal.timeout(8000)});
     const seconds=Number(response.headers.get('X-Cooldown') ?? (initials && response.ok ? 3600 : 0));
     if(seconds>0 && started+seconds*1000>deadline){
@@ -168,7 +172,9 @@ const book = (() => {
     renderGrid();
     try{
       await firstVisit;
-      if(!ticket && !await fetchVisitorCount())throw Error('TRY AGAIN');
+      if(!ticket || Date.now()>=visitExpires){
+        if(!await fetchVisitorCount() || !ticket)throw Error('TRY AGAIN');
+      }
       entries=await request(letters.join(''));
       newest=true;offset=0;
       ticket=null;
@@ -238,5 +244,7 @@ const book = (() => {
       }
     }
   }
-  return {visit,paint,setVisitor(n,token){ visitor=n;ticket=token; }};
+  return {visit,paint,visitHeaders,setVisitor(n,token,seconds=3600){
+    visitor=n;ticket=token;visitExpires=Date.now()+seconds*1000;
+  }};
 })();
