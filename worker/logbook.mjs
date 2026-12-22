@@ -35,11 +35,13 @@ export default {
       sql('DELETE FROM entries WHERE id NOT IN (SELECT id FROM entries ORDER BY id DESC LIMIT 5)')
     );
     batch.push(sql('SELECT expires-unixepoch() AS seconds FROM cooldown WHERE k=?').bind(key));
-    batch.push(sql('SELECT name FROM entries ORDER BY id DESC LIMIT 5'));
+    const detailed=new URL(req.url).searchParams.get('details')==='1';
+    batch.push(sql(detailed?'SELECT name, visitor FROM entries ORDER BY id DESC LIMIT 5':'SELECT name FROM entries ORDER BY id DESC LIMIT 5'));
     const result=await DB.batch(batch);
     const seconds=Math.max(0,result.at(-2).results[0]?.seconds??0);
     const blocked=write&&!result[3].meta.changes;
-    return Response.json(blocked?[]:result.at(-1).results.map(r=>r.name),{
+    const rows=result.at(-1).results;
+    return Response.json(blocked?[]:detailed?rows:rows.map(r=>r.name),{
       status:blocked?429:200,
       headers:{...headers,'Access-Control-Expose-Headers':'X-Cooldown','X-Cooldown':String(seconds)}
     });

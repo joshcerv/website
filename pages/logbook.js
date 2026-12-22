@@ -1,6 +1,6 @@
 PAGES.logbook = {};
 const book = (() => {
-  const api = 'https://logbook.hidden-bird-98e6.workers.dev/';
+  const api = 'https://logbook.hidden-bird-98e6.workers.dev/?details=1';
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const letters = ['A','A','A'];
   const entryRow = 9;
@@ -19,6 +19,9 @@ const book = (() => {
   put(6,'ENTER YOUR INITIALS !',4);
   put(entryRow,'VISITOR',4);
   put(entryRow,'NAME',18);
+  put(18,'LAST 5');
+  put(20,'VISITOR',7);
+  put(20,'NAME',19);
   put(35,'BACK',1);
   const links = [
     {row:35,startCol:1,endCol:4,to:'home',label:'Back',padTop:2},
@@ -30,7 +33,7 @@ const book = (() => {
   }
   Object.assign(PAGES.logbook, {
     grid:grid.map(row=>'['+row.join('][')+']'),
-    rowColor:{0:red,6:red,[entryRow]:cyan},links
+    rowColor:{0:red,6:red,[entryRow]:cyan,18:red,20:cyan},links
   });
   function change(i,d){
     if (busy) return;
@@ -55,6 +58,8 @@ const book = (() => {
     renderGrid();
   });
   let deadline=0;
+  const cooldownKey='joshcerv.logbook.until';
+  try { deadline=Number(localStorage.getItem(cooldownKey)) || 0; } catch {}
   function remaining(){
     return Math.max(0,Math.ceil((deadline-Date.now())/1000));
   }
@@ -70,15 +75,20 @@ const book = (() => {
   async function request(initials){
     const response=await fetch(api,{method:initials?'POST':'GET',body:initials && visitor!==null ? initials+':'+visitor : initials,
       cache:'no-store',signal:AbortSignal.timeout(8000)});
-    const seconds=Number(response.headers.get('X-Cooldown'));
+    const seconds=Number(response.headers.get('X-Cooldown') ?? (initials && response.ok ? 3600 : 0));
     if(seconds>0){
       deadline=Date.now()+seconds*1000;
+      try {localStorage.setItem(cooldownKey,String(deadline));} catch {}
       syncTimer();
     }
     if(!response.ok)throw Error(response.status===429?'cooldown':'TRY AGAIN');
     const rows=await response.json();
-    if(!Array.isArray(rows)||!rows.every(x=>typeof x==='string'&&/^[A-Z.]{3}$/.test(x)))throw Error();
-    return rows.slice(0,5);
+    if(!Array.isArray(rows))throw Error();
+    return rows.slice(0,5).map(entry=>{
+      const name=typeof entry==='string'?entry:entry?.name;
+      if(typeof name!=='string'||!/^[A-Z.]{3}$/.test(name))throw Error();
+      return {name,visitor:Number.isSafeInteger(entry.visitor)?entry.visitor:null};
+    });
   }
   async function refresh(){
     const token=++version;
@@ -95,7 +105,7 @@ const book = (() => {
     try{
       latest=await request(letters.join(''));
       version++;
-      message='ENTRY SAVED!';
+      message='';
     }catch(e){message=e.message==='cooldown'?'':'TRY AGAIN';}
     finally{busy=false;renderGrid();}
   }
@@ -122,7 +132,13 @@ const book = (() => {
       const selected = i===active && !busy;
       text(letters[i],x,initialsRow*8,selected && blinkOn ? LINK_YELLOW : cyan);
     });
-    text(message,112-message.length*4,224,cyan);
+    latest.forEach(({name,visitor},i)=>{
+      const y=(22+2*i)*8;
+      text(['1ST','2ND','3RD','4TH','5TH'][i],24,y,cyan);
+      text(String(visitor ?? '---').padStart(7),56,y,cyan);
+      text(name,160,y,cyan);
+    });
+    text(message,112-message.length*4,136,cyan);
     const left=Math.min(3599,remaining());
     const control=document.querySelector('#links [aria-label="Save"]');
     if(control)control.hidden=left>0||busy;
