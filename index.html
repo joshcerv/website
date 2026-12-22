@@ -39,7 +39,7 @@
   }
 
   #links { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; }
-  #links a { position:absolute; display:block; pointer-events:auto; cursor:pointer; background:transparent; }
+  #links a { position:absolute; display:block; pointer-events:auto; cursor:pointer; background:transparent; -webkit-tap-highlight-color:transparent; }
   #links a[hidden] { display:none; pointer-events:none; cursor:default; }
   #links a.debug { background:rgba(255,0,80,0.35); outline:1px solid rgba(255,0,80,0.8); }
 </style>
@@ -291,6 +291,7 @@ function tick(now){
       renderGrid();
     }
   }
+  if (gridReady && currentPage === 'home') paintCountdown();
   requestAnimationFrame(tick);
 }
 fit();
@@ -405,9 +406,17 @@ const linksEl = document.getElementById('links');
 let linkNodes = [];
 const LINK_YELLOW = "#ffff54";
 let hoveredLink = null;
+let touchPress = null;
+
+function clearPress(press){
+  if (touchPress !== press) return;
+  touchPress = null;
+  renderGrid();
+}
 
 function rebuildLinks(){
   hoveredLink = null;
+  touchPress = null;
   linksEl.innerHTML = '';
   if (currentPage === null) { linkNodes = []; return; }
   linkNodes = PAGES[currentPage].links.map(link => {
@@ -429,10 +438,14 @@ function rebuildLinks(){
       a.addEventListener('click', e => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
         e.preventDefault();
-        goToPage(link.to);
+        const press = touchPress;
+        if (press?.link === link && performance.now() < press.until) {
+          setTimeout(() => {
+            if (touchPress === press && a.isConnected) goToPage(link.to);
+          }, press.until - performance.now());
+        } else goToPage(link.to);
       });
     } else if (link.mail){
-      a.addEventListener('click',()=>homeHits.visit('contact'));
       a.href = 'mailto:' + getEmail();
     } else {
       a.href = link.href;
@@ -440,6 +453,19 @@ function rebuildLinks(){
     }
     if (link.label) a.setAttribute('aria-label', link.label);
     if (SHOW_LINK_DEBUG) a.classList.add('debug');
+    a.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'touch' || !e.isPrimary) return;
+      touchPress = {link, id:e.pointerId, until:performance.now()+110};
+      renderGrid();
+    });
+    a.addEventListener('pointercancel', e => {
+      if (touchPress?.id === e.pointerId) clearPress(touchPress);
+    });
+    a.addEventListener('pointerup', e => {
+      const press = touchPress;
+      if (press?.id !== e.pointerId) return;
+      setTimeout(() => clearPress(press), Math.max(0, press.until-performance.now())+30);
+    });
     a.addEventListener('pointerenter', e => {
       if (e.pointerType !== 'mouse') return;
       hoveredLink = link;
@@ -488,7 +514,6 @@ function applyPage(){
   GRID_CELLS = cellsFor(currentPage);
   book.visit();
   rebuildLinks();
-  homeHits.visit(currentPage);
   renderGrid();
 }
 
@@ -524,12 +549,15 @@ function renderGrid(){
       const ch = cells[c];
       if (ch === ' ') continue;
       if (r === 0 && ch === '!' && displayPrefs.blink && !blinkOn) continue;
-      const highlighted = color === '#75fbfd' && hoveredLink?.row === r &&
-        c >= hoveredLink.startCol && c <= hoveredLink.endCol;
+      const activeLink = touchPress?.link || hoveredLink;
+      const highlighted = color === '#75fbfd' && activeLink?.row === r &&
+        c >= activeLink.startCol && c <= activeLink.endCol;
       const t = getTile(ch, highlighted ? LINK_YELLOW : color);
       if (t) gridCtx.drawImage(t, c * 8, r * 8);
     }
   }
+  if (currentPage === 'home') paintCountdown(true);
+  if (currentPage === 'updates') PAGES.updates.paint();
   book.paint();
   positionLinks();
 }

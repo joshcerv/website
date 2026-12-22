@@ -1,6 +1,6 @@
 PAGES.options = {
   grid: Array(36).fill('[ ]'.repeat(28)),
-  rowColor: {0:'#ea3323',14:'#ea3323',20:'#75fbfd',24:'#75fbfd',28:'#75fbfd'},
+  rowColor: {0:'#ea3323',7:'#ea3323',13:'#75fbfd',17:'#75fbfd',21:'#75fbfd'},
   links: []
 };
 
@@ -12,9 +12,9 @@ const displayPrefs = (() => {
   }
   page.grid[0]=PAGES.home.grid[0];
   line(1,'OPTIONS');
-  line(14,'-- DISPLAY --');
+  line(7,'-- DISPLAY --');
   line(35,'BACK',1);
-  for(const [setting,row,label] of [['stars',20,'FALLING STARS'],['twinkle',24,'BLINKING STARS'],['blink',28,'BLINKING !!!']]){
+  for(const [setting,row,label] of [['stars',13,'FALLING STARS'],['twinkle',17,'BLINKING STARS'],['blink',21,'BLINKING !!!']]){
     const key='joshcerv.display.'+setting;
     try {prefs[setting]=localStorage.getItem(key)!=='off';}catch{}
     function apply(){
