@@ -10,6 +10,7 @@ const book = (() => {
   let active = 0, message = '', busy = false, version = 0;
   let latest = [];
   let visitor = null;
+  let ticket = null;
   const grid = Array.from({length:36}, () => Array(28).fill(' '));
   function put(row, text, column = Math.floor((28-text.length)/2)){
     grid[row].splice(column, text.length, ...text);
@@ -86,7 +87,7 @@ const book = (() => {
   }
   async function request(initials){
     const started=Date.now();
-    const response=await fetch(api,{method:initials?'POST':'GET',body:initials && visitor!==null ? initials+':'+visitor : initials,
+    const response=await fetch(api,{method:initials?'POST':'GET',body:initials ? initials+':'+ticket : undefined,
       headers:browserId?{'X-Logbook-ID':browserId}:{},
       cache:'no-store',signal:AbortSignal.timeout(8000)});
     const seconds=Number(response.headers.get('X-Cooldown') ?? (initials && response.ok ? 3600 : 0));
@@ -95,6 +96,7 @@ const book = (() => {
       try {localStorage.setItem(cooldownKey,String(deadline));} catch {}
       syncTimer();
     }
+    if(response.status===409)ticket=null;
     if(!response.ok)throw Error(response.status===429?'cooldown':'TRY AGAIN');
     const rows=await response.json();
     if(!Array.isArray(rows))throw Error();
@@ -117,7 +119,10 @@ const book = (() => {
     message='SAVING';
     renderGrid();
     try{
+      await firstVisit;
+      if(!ticket && !await fetchVisitorCount())throw Error('TRY AGAIN');
       latest=await request(letters.join(''));
+      ticket=null;
       version++;
       message='';
     }catch(e){message=e.message==='cooldown'?'':'TRY AGAIN';}
@@ -174,5 +179,5 @@ const book = (() => {
       }
     }
   }
-  return {visit,paint,setVisitor(n){ visitor=n; }};
+  return {visit,paint,setVisitor(n,token){ visitor=n;ticket=token; }};
 })();
