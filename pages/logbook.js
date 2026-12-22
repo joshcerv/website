@@ -59,7 +59,7 @@ const book = (() => {
     renderGrid();
   });
   let deadline=0;
-  const cooldownKey='joshcerv.logbook.until';
+  const cooldownKey='joshcerv.logbook.visits.until';
   let browserId;
   try {
     deadline=Number(localStorage.getItem(cooldownKey)) || 0;

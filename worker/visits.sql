@@ -6,3 +6,4 @@ CREATE TABLE IF NOT EXISTS visits(
   created INTEGER NOT NULL DEFAULT (unixepoch())
 );
 CREATE INDEX IF NOT EXISTS visit_age ON visits(created);
+CREATE UNIQUE INDEX IF NOT EXISTS entry_visitor ON entries(visitor);
