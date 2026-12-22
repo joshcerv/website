@@ -76,8 +76,8 @@ const book = (() => {
     const response=await fetch(api,{method:initials?'POST':'GET',body:initials && visitor!==null ? initials+':'+visitor : initials,
       cache:'no-store',signal:AbortSignal.timeout(8000)});
     const seconds=Number(response.headers.get('X-Cooldown') ?? (initials && response.ok ? 3600 : 0));
-    if(seconds>0){
-      deadline=Date.now()+seconds*1000;
+    if(seconds>0 || (response.ok && response.headers.get('X-Cooldown')==='0' && !initials && !busy)){
+      deadline=seconds>0 ? Date.now()+seconds*1000 : 0;
       try {localStorage.setItem(cooldownKey,String(deadline));} catch {}
       syncTimer();
     }
@@ -132,12 +132,13 @@ const book = (() => {
       const selected = i===active && !busy;
       text(letters[i],x,initialsRow*8,selected && blinkOn ? LINK_YELLOW : cyan);
     });
-    latest.forEach(({name,visitor},i)=>{
+    for(let i=0;i<5;i++){
+      const entry=latest[i];
       const y=(22+2*i)*8;
       text(['1ST','2ND','3RD','4TH','5TH'][i],24,y,cyan);
-      text(String(visitor ?? '---').padStart(7),56,y,cyan);
-      text(name,160,y,cyan);
-    });
+      text(String(entry?.visitor ?? '---').padStart(7),56,y,cyan);
+      text(entry?.name ?? '----',entry ? 160 : 152,y,cyan);
+    }
     text(message,112-message.length*4,136,cyan);
     const left=Math.min(3599,remaining());
     const control=document.querySelector('#links [aria-label="Save"]');
