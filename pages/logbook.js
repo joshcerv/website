@@ -59,7 +59,19 @@ const book = (() => {
   });
   let deadline=0;
   const cooldownKey='joshcerv.logbook.until';
-  try { deadline=Number(localStorage.getItem(cooldownKey)) || 0; } catch {}
+  let browserId;
+  try {
+    deadline=Number(localStorage.getItem(cooldownKey)) || 0;
+    browserId=localStorage.getItem('joshcerv.logbook.id') || crypto.randomUUID();
+    localStorage.setItem('joshcerv.logbook.id',browserId);
+  } catch {}
+  function restoreTimer(){
+    try { deadline=Math.max(deadline,Number(localStorage.getItem(cooldownKey)) || 0); } catch {}
+    syncTimer();
+  }
+  window.addEventListener('storage',e=>{if(e.key===cooldownKey)restoreTimer();});
+  window.addEventListener('pageshow',restoreTimer);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)restoreTimer();});
   function remaining(){
     return Math.max(0,Math.ceil((deadline-Date.now())/1000));
   }
@@ -73,11 +85,13 @@ const book = (() => {
     else if(deadline){deadline=0;renderGrid();}
   }
   async function request(initials){
+    const started=Date.now();
     const response=await fetch(api,{method:initials?'POST':'GET',body:initials && visitor!==null ? initials+':'+visitor : initials,
+      headers:browserId?{'X-Logbook-ID':browserId}:{},
       cache:'no-store',signal:AbortSignal.timeout(8000)});
     const seconds=Number(response.headers.get('X-Cooldown') ?? (initials && response.ok ? 3600 : 0));
-    if(seconds>0 || (response.ok && response.headers.get('X-Cooldown')==='0' && !initials && !busy)){
-      deadline=seconds>0 ? Date.now()+seconds*1000 : 0;
+    if(seconds>0 && started+seconds*1000>deadline){
+      deadline=started+seconds*1000;
       try {localStorage.setItem(cooldownKey,String(deadline));} catch {}
       syncTimer();
     }

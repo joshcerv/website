@@ -5,6 +5,10 @@ const reply=(data,status=200)=>Response.json(data,{status,headers});
 export default {
   async fetch(req,{DB}){
     if(new URL(req.url).pathname!=='/')return reply([],404);
+    if(req.method==='OPTIONS')return new Response(null,{status:204,headers:{
+      ...headers,'Access-Control-Allow-Headers':'X-Logbook-ID',
+      'Access-Control-Allow-Methods':'GET, POST','Access-Control-Max-Age':'3600'
+    }});
     if(!['POST','GET'].includes(req.method))return reply([],405);
     const write=req.method==='POST';
     let name,key,visitor=null;
@@ -23,6 +27,8 @@ export default {
     const addr=req.headers.get('CF-Connecting-IP')||'unknown';
     const bytes=new TextEncoder().encode(addr);
     key=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).join('.');
+    const id=req.headers.get('X-Logbook-ID');
+    const browser=id && /^[a-f0-9-]{36}$/.test(id) ? 'browser:'+id : key;
     const sql=q=>DB.prepare(q);
     const batch=[
       sql('CREATE TABLE IF NOT EXISTS entries(id INTEGER PRIMARY KEY, name TEXT NOT NULL, visitor INTEGER)'),
@@ -30,11 +36,12 @@ export default {
     ];
     if(write)batch.push(
       sql('DELETE FROM cooldown WHERE expires<=unixepoch()'),
-      sql('INSERT INTO entries(name,visitor) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM cooldown WHERE k=?)').bind(name,visitor,key),
-      sql('INSERT OR IGNORE INTO cooldown VALUES(?,unixepoch()+3600)').bind(key),
+      sql('INSERT INTO entries(name,visitor) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM cooldown WHERE k IN (?,?))').bind(name,visitor,key,browser),
+      // Only a successful insert starts a timer. Retries never extend it.
+      sql('INSERT INTO cooldown(k,expires) SELECT k,unixepoch()+3600 FROM (SELECT ? AS k UNION SELECT ?) WHERE NOT EXISTS(SELECT 1 FROM cooldown WHERE k IN (?,?))').bind(key,browser,key,browser),
       sql('DELETE FROM entries WHERE id NOT IN (SELECT id FROM entries ORDER BY id DESC LIMIT 5)')
     );
-    batch.push(sql('SELECT expires-unixepoch() AS seconds FROM cooldown WHERE k=?').bind(key));
+    batch.push(sql('SELECT MAX(expires)-unixepoch() AS seconds FROM cooldown WHERE k IN (?,?)').bind(key,browser));
     const detailed=new URL(req.url).searchParams.get('details')==='1';
     batch.push(sql(detailed?'SELECT name, visitor FROM entries ORDER BY id DESC LIMIT 5':'SELECT name FROM entries ORDER BY id DESC LIMIT 5'));
     const result=await DB.batch(batch);
