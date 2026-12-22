@@ -49,7 +49,7 @@ PAGES.updates = {
   const maxOffset = Math.max(0, rows.length - height);
   let offset = 0;
   let hintRow = null;
-  const down={row:bottom+1,startCol:13,endCol:14,label:'Scroll down one line',action:()=>move(1)};
+  const down={holdScroll:true,row:bottom+1,startCol:13,endCol:14,label:'Scroll down one line',action:()=>move(1)};
   page.links.push(down);
   page.paint = () => {
     const button=linkNodes[page.links.indexOf(down)];

@@ -414,7 +414,62 @@ function clearPress(press){
   renderGrid();
 }
 
+let scrollHold = null;
+function stopScrollHold(){
+  if (!scrollHold) return;
+  clearTimeout(scrollHold.timer);
+  if(touchPress?.link === scrollHold.link) touchPress = null;
+  scrollHold = null;
+}
+window.addEventListener('blur',stopScrollHold);
+window.addEventListener('pagehide',stopScrollHold);
+document.addEventListener('visibilitychange',stopScrollHold);
+
+function enableHoldScroll(a,link){
+  let repeated=false;
+  a.style.touchAction='none';
+  a.style.webkitTouchCallout='none';
+  a.oncontextmenu=e=>e.preventDefault();
+  a.addEventListener('touchstart',e=>e.stopPropagation(),{passive:true});
+  a.addEventListener('pointerdown',e=>{
+    if(!e.isPrimary || e.button!==0)return;
+    stopScrollHold();
+    repeated=false;
+    const hold={link,id:e.pointerId};
+    scrollHold=hold;
+    a.setPointerCapture(e.pointerId);
+    function step(){
+      if(scrollHold!==hold)return;
+      if(a.hidden || !a.isConnected)return stopScrollHold();
+      repeated=true;
+      link.action();
+      if(a.hidden)return stopScrollHold();
+      hold.timer=setTimeout(step,150);
+    }
+    hold.timer=setTimeout(step,400);
+  });
+  a.addEventListener('pointermove',e=>{
+    if(scrollHold?.id!==e.pointerId)return;
+    const box=a.getBoundingClientRect();
+    if(e.clientX<box.left || e.clientX>=box.right || e.clientY<box.top || e.clientY>=box.bottom){
+      repeated=true;
+      stopScrollHold();
+      a.releasePointerCapture(e.pointerId);
+    }
+  });
+  for(const type of ['pointerup','pointercancel','lostpointercapture']){
+    a.addEventListener(type,e=>{
+      if(scrollHold?.id===e.pointerId){
+        clearTimeout(scrollHold.timer);
+        scrollHold=null;
+      }
+    });
+  }
+  a.onclick=e=>{ if(!repeated || e.detail===0)link.action(); };
+}
+
 function rebuildLinks(){
+  stopScrollHold();
   hoveredLink = null;
   touchPress = null;
   linksEl.innerHTML = '';
@@ -426,7 +481,8 @@ function rebuildLinks(){
       a.tabIndex = 0;
       a.style.touchAction = 'manipulation';
       if(link.setting)a.setAttribute('aria-pressed',String(displayPrefs[link.setting]));
-      a.onclick = () => link.action();
+      if(link.holdScroll)enableHoldScroll(a,link);
+      else a.onclick = () => link.action();
       a.onkeydown = e => {
         if (e.key === 'Enter' || (link.setting && e.key === ' ')){
           e.preventDefault();

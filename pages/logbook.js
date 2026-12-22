@@ -67,7 +67,7 @@ const book = (() => {
   put(20,'VISITOR',7);
   put(20,'NAME',19);
   put(35,'BACK',1);
-  const down={row:32,startCol:13,endCol:14,label:'Scroll down one entry',action:()=>move(1)};
+  const down={holdScroll:true,row:32,startCol:13,endCol:14,label:'Scroll down one entry',action:()=>move(1)};
   const links = [
     down,
     sortLink,
@@ -211,10 +211,11 @@ const book = (() => {
     for(let i=0;i<5;i++){
       const rank=newest ? entries.length-offset-i : offset+i+1;
       const entry=entries[rank-1];
+      if(!entry)break;
       const y=(22+2*i)*8;
-      text((entry || !newest ? ordinal(rank) : '---').padStart(6),0,y,cyan);
-      text(String(entry?.visitor ?? '---').padStart(7),56,y,cyan);
-      text(entry?.name ?? '----',entry ? 160 : 152,y,cyan);
+      text(ordinal(rank).padStart(6),0,y,cyan);
+      text(String(entry.visitor ?? '---').padStart(7),56,y,cyan);
+      text(entry.name,160,y,cyan);
     }
     text(message,112-message.length*4,136,cyan);
     const left=Math.min(3599,remaining());
