@@ -49,19 +49,22 @@ PAGES.updates = {
   const maxOffset = Math.max(0, rows.length - height);
   let offset = 0;
   let hintRow = null;
+  const down={row:bottom+1,startCol:13,endCol:14,label:'Scroll down one line',action:()=>move(1)};
+  page.links.push(down);
   page.paint = () => {
+    const button=linkNodes[page.links.indexOf(down)];
+    if(button)button.hidden=hintRow===null;
     if (hintRow === null) return;
-    gridCtx.fillStyle = '#75fbfd';
+    gridCtx.fillStyle = (touchPress?.link||hoveredLink)===down ? LINK_YELLOW : '#75fbfd';
     for (let i = 0; i < 4; i++) {
       gridCtx.fillRect(108 + i, hintRow * 8 + 2 + i, 8 - 2 * i, 1);
     }
   };
   function draw() {
-    const showHint = offset === 0 && maxOffset > 0;
-    hintRow = null;
+    const showHint = offset < maxOffset;
+    hintRow = showHint ? down.row : null;
     for (let i = 0; i < height; i++) {
       const row = showHint && i === height - 1 ? null : rows[offset + i];
-      if (showHint && row?.text) hintRow = Math.min(bottom, top + i + 3);
       page.grid[top + i] = line(row?.text || '');
       page.rowColor[top + i] = row?.color;
     }

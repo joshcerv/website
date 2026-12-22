@@ -1,6 +1,6 @@
 PAGES.logbook = {};
 const book = (() => {
-  const api = 'https://logbook.hidden-bird-98e6.workers.dev/?details=1';
+  const api = 'https://logbook.hidden-bird-98e6.workers.dev/?details=1&history=1';
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const letters = ['A','A','A'];
   const entryRow = 9;
@@ -8,7 +8,50 @@ const book = (() => {
   const cols = [19,20,21];
   const cyan = '#75fbfd', red = '#ea3323';
   let active = 0, message = '', busy = false, version = 0;
-  let latest = [];
+  let entries=[];
+  let offset=0, newest=false;
+  const sortLink={
+    row:18,startCol:17,endCol:19,padTop:1,padBottom:1,
+    label:'Reverse signature order',
+    action(){
+      newest=!newest;
+      offset=0;
+      renderGrid();
+    }
+  };
+  function move(delta){
+    const next=Math.max(0,Math.min(entries.length-5,offset+delta));
+    if(next!==offset){offset=next;renderGrid();}
+  }
+  function ordinal(n){
+    const suffix=n%100>=11 && n%100<=13 ? 'TH' : ['TH','ST','ND','RD'][n%10] || 'TH';
+    return n+suffix;
+  }
+  function arrow(x,y,up,color){
+    gridCtx.fillStyle=color;
+    for(let i=0;i<4;i++)gridCtx.fillRect(x+i,y+(up?3-i:i),8-2*i,1);
+  }
+  let wheel=0,last=0;
+  window.addEventListener('wheel',e=>{
+    if(currentPage!=='logbook'||e.ctrlKey||!e.deltaY)return;
+    e.preventDefault();
+    if(e.timeStamp-last>180 || wheel*e.deltaY<0)wheel=0;
+    last=e.timeStamp;
+    wheel+=e.deltaMode?Math.sign(e.deltaY)*48:e.deltaY;
+    if(Math.abs(wheel)>=48){move(Math.sign(wheel));wheel%=48;}
+  },{passive:false});
+  let finger=null;
+  window.addEventListener('touchstart',e=>{
+    finger=currentPage==='logbook' && e.touches.length===1 ? e.touches[0].clientY : null;
+  },{passive:true});
+  window.addEventListener('touchmove',e=>{
+    if(currentPage!=='logbook'||finger===null||e.touches.length!==1)return;
+    e.preventDefault();
+    const step=tileH/18;
+    const delta=Math.trunc((finger-e.touches[0].clientY)/step);
+    finger-=delta*step;
+    move(delta);
+  },{passive:false});
   let visitor = null;
   let ticket = null;
   const grid = Array.from({length:36}, () => Array(28).fill(' '));
@@ -20,16 +63,19 @@ const book = (() => {
   put(6,'ENTER YOUR INITIALS !',4);
   put(entryRow,'VISITOR',4);
   put(entryRow,'NAME',18);
-  put(18,'LAST 5');
+
   put(20,'VISITOR',7);
   put(20,'NAME',19);
   put(35,'BACK',1);
+  const down={row:32,startCol:13,endCol:14,label:'Scroll down one entry',action:()=>move(1)};
   const links = [
+    down,
+    sortLink,
     {row:35,startCol:1,endCol:4,to:'home',label:'Back',padTop:2},
     {row:35,startCol:23,endCol:26,action:save,label:'Save',padTop:2}
   ];
   for (const [i,col] of cols.entries()){
-    links.push({row:initialsRow,startCol:col,endCol:col,padTop:1,padBottom:1,
+    links.push({row:initialsRow,startCol:col,endCol:col,
       label:'Change initial '+(i+1),action:()=>change(i,1)});
   }
   Object.assign(PAGES.logbook, {
@@ -46,6 +92,8 @@ const book = (() => {
   }
   document.addEventListener('keydown', e=>{
     if(currentPage!=='logbook'||e.ctrlKey||e.altKey||e.metaKey||e.defaultPrevented||busy)return;
+    const jumps={PageDown:5,PageUp:-5,Home:-entries.length,End:entries.length};
+    if(Object.hasOwn(jumps,e.key)){e.preventDefault();move(jumps[e.key]);return;}
     if(e.key==='ArrowUp'||e.key==='ArrowDown')change(active,e.key==='ArrowUp'?1:-1);
     else if(e.key==='ArrowLeft'||e.key==='ArrowRight')active=(active+(e.key==='ArrowLeft'?2:1))%3;
     else if(/^[a-z.]$/i.test(e.key)){
@@ -100,7 +148,7 @@ const book = (() => {
     if(!response.ok)throw Error(response.status===429?'cooldown':'TRY AGAIN');
     const rows=await response.json();
     if(!Array.isArray(rows))throw Error();
-    return rows.slice(0,5).map(entry=>{
+    return rows.map(entry=>{
       const name=typeof entry==='string'?entry:entry?.name;
       if(typeof name!=='string'||!/^[A-Z.]{3}$/.test(name))throw Error();
       return {name,visitor:Number.isSafeInteger(entry.visitor)?entry.visitor:null};
@@ -110,7 +158,7 @@ const book = (() => {
     const token=++version;
     try{
       const data=await request();
-      if(token===version){latest=data;renderGrid();}
+      if(token===version){entries=data;offset=Math.min(offset,Math.max(0,entries.length-5));renderGrid();}
     }catch{ /* Keep the last successful list on transient network errors. */ }
   }
   async function save(){
@@ -121,7 +169,8 @@ const book = (() => {
     try{
       await firstVisit;
       if(!ticket && !await fetchVisitorCount())throw Error('TRY AGAIN');
-      latest=await request(letters.join(''));
+      entries=await request(letters.join(''));
+      newest=true;offset=0;
       ticket=null;
       version++;
       message='';
@@ -132,6 +181,7 @@ const book = (() => {
     if(currentPage==='logbook'&&!busy){
       active=0;letters.fill('A');message='';
       queueMicrotask(syncTimer);
+      offset=0;newest=false;
       refresh();
     }
   }
@@ -151,10 +201,18 @@ const book = (() => {
       const selected = i===active && !busy;
       text(letters[i],x,initialsRow*8,selected && blinkOn ? LINK_YELLOW : cyan);
     });
+    const label=offset?'HISTORY':newest?'LAST 5':'FIRST 5';
+    text(label,80,144,red);
+    arrow(144,146,!newest,(touchPress?.link||hoveredLink)===sortLink?LINK_YELLOW:GRID_COLOR);
+    const more=offset+5<entries.length;
+    const button=linkNodes[links.indexOf(down)];
+    if(button)button.hidden=!more;
+    if(more)arrow(108,258,false,(touchPress?.link||hoveredLink)===down?LINK_YELLOW:GRID_COLOR);
     for(let i=0;i<5;i++){
-      const entry=latest[i];
+      const rank=newest ? entries.length-offset-i : offset+i+1;
+      const entry=entries[rank-1];
       const y=(22+2*i)*8;
-      text(['1ST','2ND','3RD','4TH','5TH'][i],24,y,cyan);
+      text((entry || !newest ? ordinal(rank) : '---').padStart(6),0,y,cyan);
       text(String(entry?.visitor ?? '---').padStart(7),56,y,cyan);
       text(entry?.name ?? '----',entry ? 160 : 152,y,cyan);
     }
