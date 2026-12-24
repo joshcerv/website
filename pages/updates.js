@@ -6,6 +6,7 @@ PAGES.updates = {
 
 (() => {
   const entries = [
+    {date:"12/23/26", text:["MERRY CHRISTMAS"]},
     {date:"12/21/26", text:["ADDED A MYSTERY COUNTDOWN TO THE HOME PAGE."]},
     {date:"12/21/26", text:["ADDED DISPLAY OPTIONS AND MOBILE IMPROVEMENTS."]},
     {date:"12/20/26", text:["THE LOGBOOK IS NOW OPEN. LEAVE YOUR INITIALS!"]},
